@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IT Kahramanı — Arıza Çözme Oyunu</title>
+<style>
+  :root{
+    --bg:#0B0E1A; --panel:#141829; --panel-2:#1C2138; --line:#2A3050;
+    --orange:#FF6B4A; --violet:#7B61FF; --green:#42E8B4; --red:#FF4D6D;
+    --text:#F0F0F5; --muted:#7A82A0;
+    --mono:'SF Mono',Consolas,'Courier New',monospace;
+    --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;min-height:100vh;background:
+      radial-gradient(circle at 20% 10%, rgba(123,97,255,.15), transparent 40%),
+      radial-gradient(circle at 85% 80%, rgba(255,107,74,.12), transparent 40%),
+      var(--bg);
+    color:var(--text);font-family:var(--sans);display:flex;justify-content:center;align-items:center;padding:20px;}
+  .game{width:100%;max-width:640px;}
+
+  .hud{display:flex;justify-content:space-between;align-items:center;background:var(--panel);
+    border:1px solid var(--line);border-radius:14px;padding:14px 20px;margin-bottom:18px;}
+  .hud .logo{font-weight:800;font-size:18px;letter-spacing:.3px;}
+  .hud .logo span{color:var(--orange);}
+  .hud-stats{display:flex;gap:22px;font-family:var(--mono);font-size:14px;}
+  .hud-stats .lives{letter-spacing:2px;}
+  .hud-stats b{color:var(--violet);}
+
+  .progress-track{height:5px;background:var(--panel-2);border-radius:3px;margin-bottom:18px;overflow:hidden;}
+  .progress-fill{height:100%;background:linear-gradient(90deg,var(--violet),var(--orange));width:0%;transition:width .4s;}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:30px;position:relative;overflow:hidden;}
+  .card.shake{animation:shake .4s;}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+  .card.flash-green{animation:flashGreen .5s;}
+  @keyframes flashGreen{0%{box-shadow:0 0 0 0 rgba(66,232,180,.6)}100%{box-shadow:0 0 0 24px rgba(66,232,180,0)}}
+
+  .timer-ring{position:absolute;top:22px;right:26px;width:44px;height:44px;}
+  .timer-ring svg{transform:rotate(-90deg);width:44px;height:44px;}
+  .timer-ring circle{fill:none;stroke-width:4;}
+  .timer-ring .bg{stroke:var(--panel-2);}
+  .timer-ring .fg{stroke:var(--orange);stroke-linecap:round;transition:stroke-dashoffset 1s linear;}
+  .timer-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;}
+
+  .ticket-tag{display:inline-block;font-family:var(--mono);font-size:11px;color:var(--muted);
+    background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:3px 9px;margin-bottom:14px;}
+  .incident-icon{font-size:40px;margin-bottom:10px;display:block;}
+  .incident-text{font-size:17px;line-height:1.5;margin:0 0 22px;max-width:420px;}
+
+  .options{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .opt{background:var(--panel-2);border:1px solid var(--line);color:var(--text);padding:14px 16px;
+    border-radius:10px;font-size:14px;text-align:left;cursor:pointer;transition:.15s;}
+  .opt:hover{border-color:var(--violet);transform:translateY(-1px);}
+  .opt.correct{background:rgba(66,232,180,.15);border-color:var(--green);}
+  .opt.wrong{background:rgba(255,77,109,.15);border-color:var(--red);}
+  .opt:disabled{cursor:default;transform:none;}
+
+  .feedback{margin-top:16px;font-size:13px;color:var(--muted);min-height:18px;}
+  .feedback.good{color:var(--green);} .feedback.bad{color:var(--red);}
+
+  .end-screen{text-align:center;padding:40px 20px;}
+  .end-screen .rank{font-size:14px;color:var(--muted);font-family:var(--mono);margin-bottom:6px;}
+  .end-screen h2{font-size:30px;margin:0 0 6px;color:var(--orange);}
+  .end-screen .score-big{font-size:48px;font-weight:800;margin:14px 0;}
+  .end-screen p{color:var(--muted);max-width:360px;margin:0 auto 24px;line-height:1.5;}
+  .retry{background:linear-gradient(90deg,var(--violet),var(--orange));border:none;color:#fff;
+    padding:13px 28px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;}
+
+  @media(max-width:480px){.options{grid-template-columns:1fr;} .incident-icon{font-size:32px;}}
+</style>
+</head>
+<body>
+
+<div class="game">
+  <div class="hud">
+    <div class="logo">IT <span>KAHRAMANI</span></div>
+    <div class="hud-stats">
+      <div class="lives">❤️<span id="lives">❤️❤️❤️</span></div>
+      <div>Puan: <b id="score">0</b></div>
+      <div>Kombo: <b id="combo">x1</b></div>
+    </div>
+  </div>
+
+  <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+  <div class="card" id="card"></div>
+</div>
+
+<script>
+// ---------------------------------------------------------
+// Senaryolar: her biri bir "ticket", 4 seçenek (ilki her zaman doğru,
+// render edilirken karıştırılır).
+// ---------------------------------------------------------
+const incidents = [
+  { icon:"🖨️", tag:"TCK-1001", text:"Kullanıcı: \"Yazıcıdan çıktı almaya çalışıyorum ama kağıt çıkmıyor, yazıcı kuyrukta bekliyor gibi görünüyor.\"",
+    options:["Yazdırma kuyruğunu temizle ve spooler servisini yeniden başlat","Yazıcıyı tamamen değiştir","Bilgisayarı formatla","Kullanıcıya evden çalışmasını söyle"] },
+  { icon:"📶", tag:"TCK-1002", text:"Kullanıcı: \"Wifi'ye bağlıyım ama sayfalar sürekli donuyor, internet gidip geliyor.\"",
+    options:["Router'ı yeniden başlat, DNS ayarlarını kontrol et","Bilgisayarı yeniden kur","Wifi şifresini değiştir ve unut","Kullanıcıya 4G kullanmasını söyle"] },
+  { icon:"🔐", tag:"TCK-1003", text:"Kullanıcı: \"Şifremi 3 kere yanlış girdim, hesabım kilitlendi, acil toplantım var!\"",
+    options:["Self-servis sıfırlama linkini gönder ya da AD'den kilidi kaldır","Yeni bir hesap oluştur","Kullanıcıya yarın gelmesini söyle","Şirket şifresini herkese aynı yap"] },
+  { icon:"💥", tag:"TCK-1004", text:"Kullanıcı: \"Bilgisayarım mavi ekran verip yeniden başladı, şimdi açılmıyor!\"",
+    options:["Güvenli modda aç, son sürücü/güncellemeyi geri al","Bilgisayarı pencereden at","RAM'i çıkarıp tekrar tak, dua et","Kullanıcıya yeni bilgisayar al"] },
+  { icon:"🐌", tag:"TCK-1005", text:"Kullanıcı: \"Bilgisayarım çok yavaş açılıyor, her şey donuyor.\"",
+    options:["Görev Yöneticisi'nden başlangıç uygulamalarını ve yüksek CPU kullanan süreçleri kontrol et","Ekran parlaklığını azalt","Kullanıcıya daha yavaş yazmasını söyle","Masaüstü duvar kağıdını değiştir"] },
+  { icon:"🌐", tag:"TCK-1006", text:"Kullanıcı: \"VPN'e bağlanmaya çalışıyorum ama sürekli 'bağlantı zaman aşımı' hatası alıyorum.\"",
+    options:["VPN istemcisini yeniden başlat, kimlik bilgilerini ve sunucu adresini doğrula","VPN'i tamamen kaldır","Kullanıcıya ofise gelmesini söyle","Güvenlik duvarını tamamen kapat"] },
+  { icon:"📧", tag:"TCK-1007", text:"Kullanıcı: \"Outlook'ta mail gönderemiyorum, 'gönderiliyor' yazıp takılı kalıyor.\"",
+    options:["Outlook'u yeniden başlat, gönderme/alma ayarlarını ve sunucu bağlantısını kontrol et","Hesabı tamamen sil","Kullanıcıya Gmail kullanmasını söyle","Mail kutusunu boşalt"] },
+  { icon:"🖥️", tag:"TCK-1008", text:"Kullanıcı: \"Ekranım hiç görüntü vermiyor, bilgisayar açık ama ekran siyah.\"",
+    options:["Kablo bağlantılarını ve ekran kaynağını (HDMI/DP) kontrol et, monitörü başka cihazda test et","Ekranı tamir için gönder, bekleme süresini düşünme","Kullanıcıya telefonundan çalışmasını söyle","Masaüstü bilgisayarı değiştir"] },
+  { icon:"🔋", tag:"TCK-1009", text:"Kullanıcı: \"Laptop şarj olmuyor, kablo takılı ama batarya artmıyor.\"",
+    options:["Şarj adaptörünü ve portu farklı bir cihazda test et, batarya sağlığını kontrol et","Laptopu kapalı tutup bekle","Kullanıcıya masaüstü bilgisayar ver","Bataryayı çıkarıp atla"] },
+  { icon:"🗂️", tag:"TCK-1010", text:"Kullanıcı: \"Paylaşılan sürücüdeki dosyalara erişemiyorum, 'yetki yok' hatası alıyorum.\"",
+    options:["Kullanıcının AD grup üyeliğini ve klasör izinlerini kontrol et","Dosyaları kullanıcıya mail ile gönder","Sunucuyu yeniden başlat ve bekle","Klasörü sil, yeniden oluştur"] },
+];
+
+let current = 0, score = 0, lives = 3, combo = 1, timer, timeLeft = 15;
+const order = [...incidents].sort(() => Math.random() - 0.5);
+
+function renderIncident(){
+  clearInterval(timer);
+  timeLeft = 15;
+  const inc = order[current];
+  const opts = inc.options.map((text, i) => ({ text, correct: i === 0 }))
+    .sort(() => Math.random() - 0.5);
+
+  document.getElementById('card').innerHTML = `
+    <div class="timer-ring">
+      <svg><circle class="bg" cx="22" cy="22" r="18"></circle>
+        <circle class="fg" id="ringFg" cx="22" cy="22" r="18" stroke-dasharray="113" stroke-dashoffset="0"></circle></svg>
+      <div class="timer-num" id="timerNum">15</div>
+    </div>
+    <span class="ticket-tag">${inc.tag}</span>
+    <span class="incident-icon">${inc.icon}</span>
+    <p class="incident-text">${inc.text}</p>
+    <div class="options" id="options">
+      ${opts.map((o,i) => `<button class="opt" data-correct="${o.correct}" onclick="answer(this)">${o.text}</button>`).join('')}
+    </div>
+    <div class="feedback" id="feedback"></div>
+  `;
+  document.getElementById('progressFill').style.width = (current / order.length * 100) + '%';
+  startTimer();
+}
+
+function startTimer(){
+  const ring = document.getElementById('ringFg');
+  timer = setInterval(() => {
+    timeLeft--;
+    document.getElementById('timerNum').textContent = timeLeft;
+    ring.style.strokeDashoffset = 113 - (timeLeft/15*113);
+    if(timeLeft <= 0){ clearInterval(timer); handleResult(false, true); }
+  }, 1000);
+}
+
+function answer(btn){
+  clearInterval(timer);
+  document.querySelectorAll('.opt').forEach(b => b.disabled = true);
+  const correct = btn.dataset.correct === 'true';
+  btn.classList.add(correct ? 'correct' : 'wrong');
+  if(!correct){
+    document.querySelectorAll('.opt').forEach(b => { if(b.dataset.correct==='true') b.classList.add('correct'); });
+  }
+  handleResult(correct, false);
+}
+
+function handleResult(correct, timedOut){
+  const card = document.getElementById('card');
+  const fb = document.getElementById('feedback');
+  if(correct){
+    const gained = 100 * combo;
+    score += gained;
+    combo = Math.min(combo + 1, 5);
+    card.classList.add('flash-green');
+    fb.textContent = `✅ Doğru teşhis! +${gained} puan (kombo x${combo-1 || 1})`;
+    fb.className = 'feedback good';
+  } else {
+    lives--;
+    combo = 1;
+    card.classList.add('shake');
+    fb.textContent = timedOut ? "⏱️ Süre doldu! Ticket eskidi, kullanıcı sinirlendi." : "❌ Yanlış teşhis, sorun çözülmedi.";
+    fb.className = 'feedback bad';
+  }
+  document.getElementById('score').textContent = score;
+  document.getElementById('combo').textContent = 'x' + combo;
+  document.getElementById('lives').textContent = '❤️'.repeat(Math.max(lives,0));
+
+  setTimeout(() => {
+    card.classList.remove('shake','flash-green');
+    current++;
+    if(lives <= 0 || current >= order.length){ endGame(); }
+    else { renderIncident(); }
+  }, 1300);
+}
+
+function endGame(){
+  document.getElementById('progressFill').style.width = '100%';
+  let rank, msg;
+  if(score >= 900){ rank = "🏆 EFSANE"; msg = "IT departmanı seninle gurur duyuyor. CV'ne yaz, direkt işe alsınlar."; }
+  else if(score >= 600){ rank = "⭐ USTA DESTEK UZMANI"; msg = "Gayet sağlam bir performans. Birkaç ticket kaçmış ama genel tablo iyi."; }
+  else if(score >= 300){ rank = "🔧 ÇAYLAK TEKNİSYEN"; msg = "Temel bilgin var, biraz daha pratik yeterli."; }
+  else { rank = "📄 STAJYER"; msg = "Henüz başlangıç seviyesindesin ama her usta bir çırak olarak başlamıştır."; }
+
+  document.getElementById('card').innerHTML = `
+    <div class="end-screen">
+      <div class="rank">OYUN BİTTİ</div>
+      <h2>${rank}</h2>
+      <div class="score-big">${score} <span style="font-size:18px;color:var(--muted)">puan</span></div>
+      <p>${msg}</p>
+      <button class="retry" onclick="resetGame()">Tekrar Oyna</button>
+    </div>`;
+}
+
+function resetGame(){
+  current = 0; score = 0; lives = 3; combo = 1;
+  order.sort(() => Math.random() - 0.5);
+  document.getElementById('score').textContent = 0;
+  document.getElementById('combo').textContent = 'x1';
+  document.getElementById('lives').textContent = '❤️❤️❤️';
+  renderIncident();
+}
+
+renderIncident();
+</script>
+</body>
+</html>
