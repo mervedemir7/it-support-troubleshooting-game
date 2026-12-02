@@ -35,7 +35,7 @@ Senaryolar gerçek IT destek vakalarına dayanıyor: yazıcı, wifi, şifre/hesa
 
 ## 👤 Yazar
 
-[Adın Soyadın] — YBS Mezunu. IT destek bilgisini interaktif ve yaratıcı bir formatta göstermek amacıyla geliştirildi.
+Merve Demir
 
 ## 📄 Lisans
 
